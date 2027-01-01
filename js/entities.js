@@ -112,6 +112,9 @@ class Player {
   }
 
   update(dt, game) {
+    // 记录上一帧位置，供碰撞扫掠判定使用
+    this.lpx = this.x;
+    this.lpy = this.y;
     const dx = this.tx - this.x, dy = this.ty - this.y;
     const d = Math.hypot(dx, dy);
     const maxStep = this.speed * dt;
@@ -524,11 +527,13 @@ class Boss {
     const k = this.def.key;
     const sp = 1 + this.phase * 0.35;
     const bs = this.mul.bspd;
-    this.attackT = Math.max(0.5, (k === 'fortress' ? 1.5 : 1.9) / sp) * Math.max(0.45, this.mul.fire);
+    // 波次成长带来的额外弹量：Boss 后期弹幕更密（无上限）
+    const extra = Math.floor((this.mul.volley - 1) / 2);
+    this.attackT = Math.max(0.42, (k === 'fortress' ? 1.5 : 1.9) / sp) * Math.max(0.4, this.mul.fire);
 
     if (k === 'dreadnought') {
       // 扇形弹幕
-      const n = 5 + this.phase * 2;
+      const n = 5 + this.phase * 2 + extra;
       const base = Math.PI / 2;
       for (let i = 0; i < n; i++) {
         const a = base + (i - (n - 1) / 2) * (0.5 / Math.max(3, n / 2));
@@ -537,10 +542,16 @@ class Boss {
       // 两侧炮塔直射
       game.spawnBullet(this.x - this.r * 0.75, this.y + 30, -40 * bs, 190 * bs, 'e', '#ffb74d', 6);
       game.spawnBullet(this.x + this.r * 0.75, this.y + 30, 40 * bs, 190 * bs, 'e', '#ffb74d', 6);
+      // 高波次追加瞄准弹
+      const aim = Math.atan2(game.player.y - this.y, game.player.x - this.x);
+      for (let i = 0; i < extra; i++) {
+        const aa = aim + (Math.random() - 0.5) * 0.3;
+        game.spawnBullet(this.x, this.y + 40, Math.cos(aa) * 165 * bs, Math.sin(aa) * 165 * bs, 'e', '#ffcc80', 5);
+      }
 
     } else if (k === 'weaver') {
       // 螺旋 / 正弦波
-      const n = 8;
+      const n = 8 + extra * 2;
       const off = this.t * 1.4;
       for (let i = 0; i < n; i++) {
         const a = off + i * (Math.PI * 2 / n);
@@ -548,15 +559,16 @@ class Boss {
       }
       if (this.phase >= 1) {
         const a = Math.atan2(game.player.y - this.y, game.player.x - this.x);
-        for (let i = -1; i <= 1; i++) {
-          const aa = a + i * 0.18;
+        const m = 3 + extra;
+        for (let i = 0; i < m; i++) {
+          const aa = a + (i - (m - 1) / 2) * 0.16;
           game.spawnBullet(this.x, this.y, Math.cos(aa) * 180 * bs, Math.sin(aa) * 180 * bs, 'e', '#ff7043', 6);
         }
       }
 
     } else {
       // 要塞：环形爆发
-      const n = 12 + this.phase * 4;
+      const n = 12 + this.phase * 4 + extra * 2;
       const off = this.t * 0.9;
       for (let i = 0; i < n; i++) {
         const a = off + i * (Math.PI * 2 / n);
