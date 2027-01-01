@@ -323,7 +323,7 @@ class Game {
     while (this.wavePtr < ev.length && ev[this.wavePtr].t <= this.waveT) {
       const e = ev[this.wavePtr++];
       if (e.kind === 'boss') {
-        this.boss = new Boss(e.boss, this.mul.hp * 0.85, this.mul);
+        this.boss = new Boss(e.boss, this.mul.hp, this.mul);
       } else {
         this.spawnGroup(e.type, e.count, e.form);
       }
@@ -719,18 +719,29 @@ class Game {
     this.collide();
   }
 
+  /* 线段扫掠判定：线段 (x1,y1)-(x2,y2) 是否与圆 (cx,cy,r) 相交
+   * 防止高速子弹一帧跨过判定圈而漏判（穿机 bug 的根源） */
+  segHitsCircle(x1, y1, x2, y2, cx, cy, r) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const fx = x1 - cx, fy = y1 - cy;
+    const a = dx * dx + dy * dy;
+    let t = a > 1e-8 ? -(fx * dx + fy * dy) / a : 0;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    const qx = x1 + dx * t - cx, qy = y1 + dy * t - cy;
+    return qx * qx + qy * qy <= r * r;
+  }
+
   collide() {
     const p = this.player;
-    const dt2 = 1 / 60;   // 吸附用的时间步（与渲染帧一致即可）
 
-    // 玩家子弹 → 敌人 / Boss
+    // 玩家子弹 → 敌人 / Boss（同样扫掠，防子弹穿过敌机漏判）
     for (const b of this.bullets) {
       if (b.owner !== 'p' || b.dead) continue;
       for (const e of this.enemies) {
         if (e.dead) continue;
         if (b.hitSet && b.hitSet.has(e)) continue;   // 穿透时不重复伤害同一目标
         const rr = e.r + b.r;
-        if ((e.x - b.x) * (e.x - b.x) + (e.y - b.y) * (e.y - b.y) < rr * rr) {
+        if (this.segHitsCircle(b.px, b.py, b.x, b.y, e.x, e.y, rr)) {
           e.hit(this.rollDamage(b.dmg), this);
           if (b.pierce > 0) {
             b.pierce--;
@@ -746,7 +757,7 @@ class Game {
       const bo = this.boss;
       if (bo && !bo.dead) {
         const rr = bo.r * 0.95 + b.r;
-        if ((bo.x - b.x) * (bo.x - b.x) + (bo.y - b.y) * (bo.y - b.y) < rr * rr) {
+        if (this.segHitsCircle(b.px, b.py, b.x, b.y, bo.x, bo.y, rr)) {
           bo.hit(this.rollDamage(b.dmg), this);
           if (b.pierce > 0) b.pierce--; else b.dead = true;
           this.burst(b.x, b.y, 2, '#ffffff', 90, 7, 0.18);
@@ -756,19 +767,23 @@ class Game {
 
     if (this.state !== 'play') return;
 
-    // 敌弹 → 玩家
+    // 敌弹 → 玩家（双向扫掠：子弹走过的路径 + 机体走过的路径都要查）
+    // 不再 break：同帧所有接触弹一律吸收，绝不穿机；
+    // 无敌期间不扣血但弹体照样被弹开（带吸收特效反馈）
     const pr = CFG.player.hitR;
     for (const b of this.bullets) {
       if (b.owner !== 'e' || b.dead) continue;
       const rr = pr + b.r;
-      if ((b.x - p.x) * (b.x - p.x) + (b.y - p.y) * (b.y - p.y) < rr * rr) {
+      const hit = this.segHitsCircle(b.px, b.py, b.x, b.y, p.x, p.y, rr) ||
+                  this.segHitsCircle(p.lpx, p.lpy, p.x, p.y, b.x, b.y, rr);
+      if (hit) {
         b.dead = true;
+        this.burst(b.x, b.y, 2, '#ffffff', 80, 6, 0.15);
         this.hurt();
-        break;
       }
     }
 
-    // 敌机撞机
+    // 敌机撞机（敌机相对位移小，圆判定足够）
     for (const e of this.enemies) {
       if (e.dead) continue;
       const rr = pr + e.r * 0.7;
@@ -786,6 +801,7 @@ class Game {
     }
 
     // 道具拾取（磁力牵引会自动吸附）
+    const dt2 = 1 / 60;   // 吸附用的时间步（与渲染帧一致即可）
     for (const u of this.powerups) {
       if (u.dead) continue;
       if (p.magnet) {
