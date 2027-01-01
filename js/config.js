@@ -19,7 +19,7 @@ const CFG = {
 
   player: {
     r: 14,           // 绘制半径
-    hitR: 6,         // 判定半径（更小，手感更宽容）
+    hitR: 7.5,       // 判定半径（略大于极小判定，配合扫掠碰撞保证命中一致性）
     speed: 340,      // 拖动跟随速度
     lives: 3,
     invuln: 1.6,
@@ -215,15 +215,16 @@ function buildWave(n) {
   const forms = ['line', 'arc', 'column'];
   if (n >= 3) forms.push('sides');
 
-  const groups = Math.min(3 + Math.floor(n / 3), 8);
+  const groups = Math.min(3 + Math.floor(n / 2.5), 10);
   let t = 0.5;
   for (let g = 0; g < groups; g++) {
     const type = pool[Math.floor(Math.random() * pool.length)];
-    // 单组数量随波次缓慢上升：后期同屏压力更大
-    const count = Math.min(2 + Math.floor(Math.random() * 3 + n / 4), 9 + Math.floor(n / 12));
+    // 单组数量随波次快速上升：后期同屏压力更大
+    const count = Math.min(2 + Math.floor(Math.random() * 3 + n / 4), 9 + Math.floor(n / 8));
     const form = forms[Math.floor(Math.random() * forms.length)];
     ev.push({ t, kind: 'group', type, count, form });
-    t += 1.5 + Math.random() * 1.3;
+    // 编组间隔随波次压缩：敌潮一波接一波
+    t += Math.max(0.75, 1.5 - n * 0.02) + Math.random() * 1.1;
   }
   return { ev, boss: false };
 }
@@ -235,20 +236,20 @@ function buildWave(n) {
  * 且成长曲线后期反超玩家，最终形成碾压级压力。
  * ============================================================ */
 const GROWTH = {
-  hp: 0.105,        // 每波血量 +10.5%（复利，无上限）
-  accelFrom: 12,    // 该波之后血量再叠加加速膨胀
-  accel: 0.06,      // 加速段每波额外 +6%（复利）
-  speed: 0.010,     // 每波移速 +1.0%（复利，无上限）
-  fire: 0.025,      // 每波射击间隔 -2.5%（射速提升，无上限）
-  fireFloor: 0.34,  // 通用射击间隔下限（防极端卡帧；强度由连射数与弹速补足）
-  fastFloor: 0.09,  // 高频武器的绝对下限（蜂群 / 回旋）
-  bulletSpeed: 0.013, // 每波弹速 +1.3%（复利，无上限）
-  volleyFrom: 7,    // 该波起攻击附带瞄准连射
-  volleyEvery: 7,   // 之后每 7 波连射数 +1（无上限）
-  eliteBudget: 8    // 单波精英预算上限（架）
+  hp: 0.13,         // 每波血量 +13%（复利，无上限）
+  accelFrom: 11,    // 该波之后血量再叠加加速膨胀
+  accel: 0.09,      // 加速段每波额外 +9%（复利）
+  speed: 0.015,     // 每波移速 +1.5%（复利，无上限）
+  fire: 0.035,      // 每波射击间隔 -3.5%（射速提升，无上限）
+  fireFloor: 0.30,  // 通用射击间隔下限（防极端卡帧；强度由连射数与弹速补足）
+  fastFloor: 0.08,  // 高频武器的绝对下限（蜂群 / 回旋）
+  bulletSpeed: 0.02,  // 每波弹速 +2%（复利，无上限）
+  volleyFrom: 6,    // 该波起攻击附带瞄准连射
+  volleyEvery: 5,   // 之后每 5 波连射数 +1（无上限）
+  eliteBudget: 10   // 单波精英预算上限（架）
 };
 
-/* 血量：百分比复利，12 波后再叠加加速段，永无上限 */
+/* 血量：百分比复利，11 波后再叠加加速段，永无上限 */
 function hpScale(n) {
   const g = Math.max(0, n - 1);
   let m = Math.pow(1 + GROWTH.hp, g);
@@ -317,7 +318,7 @@ const OVERDRIVE = {
 
 /* ---------------- 精英敌机 ---------------- */
 const ELITE = {
-  hpMul: 3.2,
+  hpMul: 4.0,
   scoreMul: 4,
   rMul: 1.25,
   fromWave: 4,
